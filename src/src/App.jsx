@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Calendar,
   Users,
@@ -10,8 +10,8 @@ import {
   Plus,
   Send,
   Sparkles,
-  Building2,
   Bell,
+  BellRing,
   ArrowRight,
   RefreshCw,
   ShieldCheck,
@@ -191,10 +191,84 @@ export default function App() {
   const [clinicName, setClinicName] = useState(SPECIALTY_PRESETS.dental.clinicName);
   const [doctorName, setDoctorName] = useState(SPECIALTY_PRESETS.dental.doctorName);
 
+  // Real Browser / Mobile Push Notification Permission State
+  const [notifPermission, setNotifPermission] = useState('default');
+  const [toastBanner, setToastBanner] = useState(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotifPermission(Notification.permission);
+    }
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  }, []);
+
+  const requestPushPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      showInAppToast(
+        'Ειδοποιήσεις Ενεργές (In-App)',
+        'Ο browser σας δεν υποστηρίζει native push, θα εμφανίζονται εδώ.'
+      );
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPermission(result);
+      if (result === 'granted') {
+        triggerRealNotification(
+          '✅ Ειδοποιήσεις MedSlot Ενεργοποιήθηκαν!',
+          'Θα λαμβάνετε κανονικά ειδοποιήσεις στη συσκευή σας σε κάθε δοκιμή SMS.'
+        );
+      } else {
+        showInAppToast(
+          'Αποκλεισμένες Ειδοποιήσεις',
+          'Επιτρέψτε τις ειδοποιήσεις από τις ρυθμίσεις του browser για να έρχονται στην οθόνη σας.'
+        );
+      }
+    } catch {
+      showInAppToast('Ειδοποιήσεις', 'Δεν ήταν δυνατή η ενεργοποίηση.');
+    }
+  };
+
+  const showInAppToast = (title, body) => {
+    setToastBanner({ title, body });
+    setTimeout(() => setToastBanner(null), 5000);
+  };
+
+  const triggerRealNotification = async (title, body, targetScreen = null) => {
+    // Always show an in-app banner too so feedback is unmistakable
+    showInAppToast(title, body);
+
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && reg.showNotification) {
+          await reg.showNotification(title, {
+            body,
+            tag: 'medslot-alert',
+            renotify: true
+          });
+          return;
+        }
+      }
+      const n = new Notification(title, { body });
+      n.onclick = () => {
+        window.focus();
+        if (targetScreen) setPhoneScreen(targetScreen);
+      };
+    } catch {
+      // Fallback handled by in-app toast
+    }
+  };
+
   // Core Data State
   const [appointments, setAppointments] = useState(INITIAL_APPOINTMENTS);
   const [waitlist, setWaitlist] = useState(INITIAL_WAITLIST);
-  const [activeTab, setActiveTab] = useState('overview'); // overview | schedule | waitlist | settings
+  const [activeTab, setActiveTab] = useState('overview');
   const [recoveredExtra, setRecoveredExtra] = useState(0);
   const [activityFeed, setActivityFeed] = useState([
     {
@@ -215,12 +289,12 @@ export default function App() {
   const [openSlot, setOpenSlot] = useState(null);
 
   // Simulator Phone State
-  const [phoneScreen, setPhoneScreen] = useState('sms_reminder'); // sms_reminder | patient_landing | waitlist_sms | waitlist_claimed
+  const [phoneScreen, setPhoneScreen] = useState('sms_reminder');
   const [selectedAptId, setSelectedAptId] = useState('apt-101');
   const [selectedWaitlistCandidateId, setSelectedWaitlistCandidateId] = useState('w-1');
 
   // Patient Cancel -> Waitlist Opt-in Form State
-  const [cancelStep, setCancelStep] = useState('ask'); // ask | select_prefs | enrolled
+  const [cancelStep, setCancelStep] = useState('ask');
   const [optInDays, setOptInDays] = useState(['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ']);
   const [optInWindow, setOptInWindow] = useState('anytime');
 
@@ -229,7 +303,6 @@ export default function App() {
   const [newWaitPhone, setNewWaitPhone] = useState('');
   const [newWaitService, setNewWaitService] = useState(SPECIALTY_PRESETS.dental.services[0].name);
   const [newWaitWindow, setNewWaitWindow] = useState('morning');
-  const [newWaitDays, setNewWaitDays] = useState(['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ']);
   const [newWaitPriority, setNewWaitPriority] = useState(4);
 
   const [newAptName, setNewAptName] = useState('');
@@ -267,6 +340,10 @@ export default function App() {
     const apt = appointments.find((a) => a.id === aptId);
     if (apt) {
       pushActivity(`✅ Επιβεβαίωση: ${apt.patientName} (${apt.date} ${apt.time})`, 'success');
+      triggerRealNotification(
+        `✅ Επιβεβαίωση Ραντεβού (${apt.time})`,
+        `Ο/Η ${apt.patientName} επιβεβαίωσε την προσέλευσή του/της.`
+      );
     }
   };
 
@@ -278,12 +355,10 @@ export default function App() {
       prev.map((a) => (a.id === aptId ? { ...a, status: 'cancelled' } : a))
     );
 
-    // Reset opt-in flow for the cancelling patient
     setCancelStep('ask');
     setOptInDays(['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ']);
     setOptInWindow('anytime');
 
-    // Find matching active waitlist patients
     const matchingWaitlist = waitlist
       .filter(
         (w) =>
@@ -299,7 +374,7 @@ export default function App() {
       time: apt.time,
       serviceName: apt.serviceName,
       value: apt.value,
-      status: 'open', // open | claimed
+      status: 'open',
       claimedBy: null,
       notifiedCount: matchingWaitlist.length
     };
@@ -312,6 +387,13 @@ export default function App() {
     pushActivity(
       `❌ Ακύρωση από ${apt.patientName} (${apt.date} ${apt.time}). Εστάλη SMS σε ${matchingWaitlist.length} ασθενείς αναμονής!`,
       'warning'
+    );
+
+    // Fire real system notification simulating the waitlist alert!
+    triggerRealNotification(
+      `⚡ Έκτακτη Διαθεσιμότητα — ${clinicName}`,
+      `Μόλις άδειασε θέση για ${apt.date} στις ${apt.time} (${apt.serviceName}). Πατήστε για άμεση κράτηση!`,
+      'waitlist_sms'
     );
   };
 
@@ -383,9 +465,14 @@ export default function App() {
       `⚡ ΚΑΛΥΦΘΗΚΕ ΚΕΝΟ: Ο/Η ${candidate.patientName} έκλεισε το slot ${openSlot.date} ${openSlot.time} (+${openSlot.value}€)!`,
       'success'
     );
+
+    triggerRealNotification(
+      `🎉 Η θέση καλύφθηκε! (+${openSlot.value}€)`,
+      `Ο/Η ${candidate.patientName} έκλεισε το ραντεβού ${openSlot.date} στις ${openSlot.time}.`
+    );
   };
 
-  // Manual Send Reminder
+  // Manual Send Reminder (Triggers Real Push Notification!)
   const handleSendReminder = (aptId) => {
     setAppointments((prev) =>
       prev.map((a) => (a.id === aptId ? { ...a, status: 'reminder_sent' } : a))
@@ -395,6 +482,11 @@ export default function App() {
     const apt = appointments.find((a) => a.id === aptId);
     if (apt) {
       pushActivity(`📲 Εστάλη SMS υπενθύμισης στον/στην ${apt.patientName}`, 'info');
+      triggerRealNotification(
+        `📲 ${clinicName} — Υπενθύμιση Ραντεβού`,
+        `Καλησπέρα ${apt.patientName}, υπενθύμιση για ${apt.date} στις ${apt.time} (${apt.serviceName}). Πατήστε για επιβεβαίωση ή ακύρωση.`,
+        'patient_landing'
+      );
     }
   };
 
@@ -408,7 +500,7 @@ export default function App() {
       patientPhone: newWaitPhone,
       serviceName: newWaitService,
       preferredWindow: newWaitWindow,
-      preferredDays: newWaitDays,
+      preferredDays: ['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ'],
       priority: Number(newWaitPriority),
       status: 'active',
       notes: 'Καταχώρηση από γραμματεία'
@@ -504,9 +596,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
+      {/* LIVE SYSTEM TOAST BANNER */}
+      {toastBanner && (
+        <div className="fixed bottom-4 right-4 z-50 max-w-sm bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border border-teal-500/40 flex items-start gap-3 animate-bounce">
+          <div className="w-9 h-9 rounded-xl bg-teal-500/20 text-teal-400 flex items-center justify-center shrink-0">
+            <BellRing className="w-5 h-5" />
+          </div>
+          <div className="text-xs space-y-1">
+            <div className="font-bold text-white">{toastBanner.title}</div>
+            <div className="text-slate-300 leading-relaxed">{toastBanner.body}</div>
+          </div>
+        </div>
+      )}
+
       {/* TOP BAR */}
       <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-teal-500 flex items-center justify-center font-bold text-slate-950 shadow-lg shadow-teal-500/20">
               <Calendar className="w-5 h-5" />
@@ -514,7 +619,7 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-lg tracking-tight">MedSlot</span>
-                <span className="text-[11px] uppercase tracking-wider px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-500/30 font-semibold">
+                <span className="text-[11px] uppercase tracking-wider px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-500/30 font-semibold hidden sm:inline">
                   No-Show Recovery
                 </span>
               </div>
@@ -524,11 +629,27 @@ export default function App() {
             </div>
           </div>
 
-          {/* Multi-Specialty Switcher */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {/* REAL PUSH NOTIFICATIONS BUTTON */}
+            <button
+              onClick={requestPushPermission}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
+                notifPermission === 'granted'
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  : 'bg-amber-400 text-slate-950 border-amber-300 hover:bg-amber-300 shadow'
+              }`}
+            >
+              <BellRing className="w-3.5 h-3.5" />
+              <span>
+                {notifPermission === 'granted'
+                  ? 'Ειδοποιήσεις Ενεργές'
+                  : 'Ενεργοποίηση Ειδοποιήσεων'}
+              </span>
+            </button>
+
+            {/* Multi-Specialty Switcher */}
             <div className="hidden md:flex items-center gap-2 bg-slate-800/90 px-3 py-1.5 rounded-lg border border-slate-700">
               <Stethoscope className="w-4 h-4 text-teal-400" />
-              <span className="text-xs text-slate-400">Ειδικότητα:</span>
               <select
                 value={specialtyKey}
                 onChange={(e) => handleSpecialtyChange(e.target.value)}
@@ -541,16 +662,11 @@ export default function App() {
                 ))}
               </select>
             </div>
-
-            <div className="flex items-center gap-1.5 text-xs bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-lg">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="hidden sm:inline">Auto-Sync Ενεργό</span>
-            </div>
           </div>
         </div>
       </header>
 
-      {/* MAIN SPLIT WORKSPACE: LEFT = CLINIC DASHBOARD, RIGHT = LIVE PATIENT PHONE SIMULATOR */}
+      {/* MAIN SPLIT WORKSPACE */}
       <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 xl:grid-cols-12 gap-6 flex-1">
         {/* LEFT 8 COLS: CLINIC ADMIN DASHBOARD */}
         <div className="xl:col-span-8 flex flex-col gap-6">
@@ -638,7 +754,6 @@ export default function App() {
           {/* TAB 1: OVERVIEW & ROI */}
           {activeTab === 'overview' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Monthly ROI Chart */}
               <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-4">
                   <div>
@@ -671,7 +786,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Live Automation Log */}
               <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col">
                 <h3 className="font-bold text-slate-900 mb-1">Ζωντανή Ροή Αυτοματισμών</h3>
                 <p className="text-xs text-slate-500 mb-4">
@@ -700,13 +814,12 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Quick Schedule Preview */}
               <div className="lg:col-span-12 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <h3 className="font-bold text-slate-900">Πρόγραμμα Επόμενης Ημέρας</h3>
                     <p className="text-xs text-slate-500">
-                      Πατήστε «Προβολή στο Κινητό» για να δοκιμάσετε την εμπειρία του ασθενή
+                      Πατήστε «Δοκιμή SMS» για να στείλετε πραγματική ειδοποίηση στη συσκευή σας
                     </p>
                   </div>
                   <button
@@ -770,7 +883,6 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Quick Add Appointment */}
                 <form onSubmit={handleAddAppointment} className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
@@ -814,7 +926,7 @@ export default function App() {
                       <th className="py-2.5 px-3">Υπηρεσία</th>
                       <th className="py-2.5 px-3">Αξία</th>
                       <th className="py-2.5 px-3">Κατάσταση</th>
-                      <th className="py-2.5 px-3 text-right">Προσομοίωση</th>
+                      <th className="py-2.5 px-3 text-right">Αποστολή Ειδοποίησης</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -856,7 +968,6 @@ export default function App() {
                 </p>
               </div>
 
-              {/* Add Waitlist Patient Form */}
               <form
                 onSubmit={handleAddWaitlist}
                 className="grid grid-cols-1 sm:grid-cols-6 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200"
@@ -914,7 +1025,6 @@ export default function App() {
                 </button>
               </form>
 
-              {/* Waitlist Table */}
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -975,7 +1085,7 @@ export default function App() {
             </div>
           )}
 
-          {/* TAB 4: SETTINGS & MULTI-SPECIALTY */}
+          {/* TAB 4: SETTINGS */}
           {activeTab === 'settings' && (
             <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
               <div>
@@ -1040,12 +1150,10 @@ export default function App() {
         {/* RIGHT 4 COLS: INTERACTIVE MOBILE SIMULATOR */}
         <div className="xl:col-span-4 flex flex-col items-center">
           <div className="w-full max-w-[390px] bg-slate-900 rounded-[2.5rem] p-3.5 shadow-2xl border-4 border-slate-800 sticky top-20">
-            {/* Phone Notch */}
             <div className="w-28 h-5 bg-slate-950 rounded-full mx-auto mb-3 flex items-center justify-center">
               <div className="w-2 h-2 rounded-full bg-slate-800" />
             </div>
 
-            {/* Simulator Mode Switcher */}
             <div className="bg-slate-800 p-1 rounded-xl grid grid-cols-2 gap-1 mb-3 text-[11px] font-semibold">
               <button
                 onClick={() => setPhoneScreen('sms_reminder')}
@@ -1106,13 +1214,14 @@ export default function App() {
                   </div>
 
                   <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-[11px] text-blue-800">
-                    <strong>Οδηγός Δοκιμής:</strong> Πατήστε το κουμπί στο SMS, μετά πατήστε{' '}
-                    <strong>«Ακύρωση»</strong> και δείτε τη φόρμα επιλογής ημερών/ωρών για τη λίστα αναμονής!
+                    <strong>Tip:</strong> Πατήστε <strong>«Ενεργοποίηση Ειδοποιήσεων»</strong> πάνω
+                    δεξιά και μετά <strong>«Δοκιμή SMS»</strong> σε οποιοδήποτε ραντεβού για να
+                    σκάσει πραγματική ειδοποίηση στη συσκευή σας!
                   </div>
                 </div>
               )}
 
-              {/* SCREEN B: PATIENT 1-CLICK LANDING PAGE (/r/[token]) */}
+              {/* SCREEN B: PATIENT 1-CLICK LANDING PAGE */}
               {phoneScreen === 'patient_landing' && activeApt && (
                 <div className="space-y-3.5">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
@@ -1157,7 +1266,6 @@ export default function App() {
                         </p>
                       </div>
 
-                      {/* STEP 1: ASK TO JOIN THIS WEEK'S WAITLIST */}
                       {cancelStep === 'ask' && (
                         <div className="bg-teal-50 border border-teal-200 rounded-2xl p-3.5 space-y-2.5">
                           <div className="flex items-start gap-2">
@@ -1189,7 +1297,6 @@ export default function App() {
                         </div>
                       )}
 
-                      {/* STEP 2: CHOOSE DAYS & TIME HORIZON */}
                       {cancelStep === 'select_prefs' && (
                         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-3">
                           <div>
@@ -1255,7 +1362,6 @@ export default function App() {
                         </div>
                       )}
 
-                      {/* STEP 3: ENROLLED CONFIRMATION */}
                       {cancelStep === 'enrolled' && (
                         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 text-center space-y-2">
                           <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
@@ -1393,7 +1499,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Bottom Home Indicator */}
               <div className="pt-3">
                 <div className="w-24 h-1 bg-slate-300 rounded-full mx-auto" />
               </div>
