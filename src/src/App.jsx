@@ -20,7 +20,10 @@ import {
   Sliders,
   Check,
   CalendarDays,
-  ArrowRightLeft
+  ArrowRightLeft,
+  ChevronLeft,
+  ChevronRight,
+  ListFilter
 } from 'lucide-react';
 import {
   BarChart,
@@ -31,6 +34,47 @@ import {
   ResponsiveContainer,
   CartesianGrid
 } from 'recharts';
+
+// --- DATE HELPERS (Dynamic around current date so calendar is always live) ---
+const formatISODate = (dateObj) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const addDays = (baseDate, days) => {
+  const d = new Date(baseDate);
+  d.setDate(d.getDate() + days);
+  return d;
+};
+
+const GREEK_MONTHS = [
+  'Ιανουάριος',
+  'Φεβρουάριος',
+  'Μάρτιος',
+  'Απρίλιος',
+  'Μάιος',
+  'Ιούνιος',
+  'Ιούλιος',
+  'Αύγουστος',
+  'Σεπτέμβριος',
+  'Οκτώβριος',
+  'Νοέμβριος',
+  'Δεκέμβριος'
+];
+
+const GREEK_WEEKDAYS_SHORT = ['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ', 'Σαβ', 'Κυρ'];
+
+const formatGreekFullDate = (isoDateStr, todayIso, tomorrowIso) => {
+  if (!isoDateStr) return '';
+  if (isoDateStr === todayIso) return 'Σήμερα';
+  if (isoDateStr === tomorrowIso) return 'Αύριο';
+  const [y, m, d] = isoDateStr.split('-').map(Number);
+  const dateObj = new Date(y, m - 1, d);
+  const dayIdx = (dateObj.getDay() + 6) % 7; // Monday = 0
+  return `${GREEK_WEEKDAYS_SHORT[dayIdx]} ${d}/${m}`;
+};
 
 // --- SPECIALTY PRESETS (Multi-Specialty Architecture) ---
 const SPECIALTY_PRESETS = {
@@ -91,56 +135,124 @@ const WEEK_DAYS = [
   { id: 'Παρ', label: 'Παρασκευή' }
 ];
 
-const INITIAL_APPOINTMENTS = [
-  {
-    id: 'apt-101',
-    patientName: 'Μαρία Κωνσταντίνου',
-    patientPhone: '+30 694 512 8890',
-    serviceName: 'Καθαρισμός & Φθορίωση',
-    date: 'Αύριο',
-    time: '10:30',
-    timeWindow: 'morning',
-    value: 50,
-    status: 'reminder_sent',
-    token: 'tok_9821a'
-  },
-  {
-    id: 'apt-102',
-    patientName: 'Δημήτρης Αλεξίου',
-    patientPhone: '+30 697 334 1120',
-    serviceName: 'Σφράγισμα Σύνθετης Ρητίνης',
-    date: 'Αύριο',
-    time: '12:00',
-    timeWindow: 'morning',
-    value: 70,
-    status: 'confirmed',
-    token: 'tok_4419b'
-  },
-  {
-    id: 'apt-103',
-    patientName: 'Σοφία Νικολάου',
-    patientPhone: '+30 698 771 0043',
-    serviceName: 'Ενδοδοντική Θεραπεία',
-    date: 'Αύριο',
-    time: '17:30',
-    timeWindow: 'afternoon',
-    value: 140,
-    status: 'scheduled',
-    token: 'tok_7730c'
-  },
-  {
-    id: 'apt-104',
-    patientName: 'Κώστας Βλάχος',
-    patientPhone: '+30 693 902 4511',
-    serviceName: 'Διαγνωστικός Έλεγχος',
-    date: 'Αύριο',
-    time: '18:30',
-    timeWindow: 'afternoon',
-    value: 30,
-    status: 'confirmed',
-    token: 'tok_1192d'
-  }
-];
+const buildInitialAppointments = (baseDate) => {
+  const d1 = formatISODate(addDays(baseDate, 1)); // Αύριο
+  const d3 = formatISODate(addDays(baseDate, 3)); // Σε 3 μέρες
+  const d7 = formatISODate(addDays(baseDate, 7)); // Επόμενη εβδομάδα
+  const d14 = formatISODate(addDays(baseDate, 14)); // Σε 2 εβδομάδες
+  const d21 = formatISODate(addDays(baseDate, 21)); // Σε 3 εβδομάδες
+
+  return [
+    {
+      id: 'apt-101',
+      patientName: 'Μαρία Κωνσταντίνου',
+      patientPhone: '+30 694 512 8890',
+      serviceName: 'Καθαρισμός & Φθορίωση',
+      dateISO: d1,
+      time: '10:30',
+      timeWindow: 'morning',
+      value: 50,
+      status: 'reminder_sent',
+      token: 'tok_9821a'
+    },
+    {
+      id: 'apt-102',
+      patientName: 'Δημήτρης Αλεξίου',
+      patientPhone: '+30 697 334 1120',
+      serviceName: 'Σφράγισμα Σύνθετης Ρητίνης',
+      dateISO: d1,
+      time: '12:00',
+      timeWindow: 'morning',
+      value: 70,
+      status: 'confirmed',
+      token: 'tok_4419b'
+    },
+    {
+      id: 'apt-103',
+      patientName: 'Σοφία Νικολάου',
+      patientPhone: '+30 698 771 0043',
+      serviceName: 'Ενδοδοντική Θεραπεία',
+      dateISO: d1,
+      time: '17:30',
+      timeWindow: 'afternoon',
+      value: 140,
+      status: 'scheduled',
+      token: 'tok_7730c'
+    },
+    {
+      id: 'apt-104',
+      patientName: 'Κώστας Βλάχος',
+      patientPhone: '+30 693 902 4511',
+      serviceName: 'Διαγνωστικός Έλεγχος',
+      dateISO: d1,
+      time: '18:30',
+      timeWindow: 'afternoon',
+      value: 30,
+      status: 'confirmed',
+      token: 'tok_1192d'
+    },
+    {
+      id: 'apt-105',
+      patientName: 'Αλέξανδρος Μήτρου',
+      patientPhone: '+30 695 221 9087',
+      serviceName: 'Λεύκανση / Αισθητική',
+      dateISO: d3,
+      time: '11:00',
+      timeWindow: 'morning',
+      value: 180,
+      status: 'scheduled',
+      token: 'tok_5521e'
+    },
+    {
+      id: 'apt-106',
+      patientName: 'Χριστίνα Δελή',
+      patientPhone: '+30 694 990 1234',
+      serviceName: 'Καθαρισμός & Φθορίωση',
+      dateISO: d7,
+      time: '10:00',
+      timeWindow: 'morning',
+      value: 50,
+      status: 'scheduled',
+      token: 'tok_6632f'
+    },
+    {
+      id: 'apt-107',
+      patientName: 'Παναγιώτης Ρούσσος',
+      patientPhone: '+30 697 881 4455',
+      serviceName: 'Ενδοδοντική Θεραπεία',
+      dateISO: d7,
+      time: '17:00',
+      timeWindow: 'afternoon',
+      value: 140,
+      status: 'scheduled',
+      token: 'tok_7743g'
+    },
+    {
+      id: 'apt-108',
+      patientName: 'Ελένη Παπαγεωργίου',
+      patientPhone: '+30 694 881 2231',
+      serviceName: 'Καθαρισμός & Φθορίωση',
+      dateISO: d14,
+      time: '18:00',
+      timeWindow: 'afternoon',
+      value: 50,
+      status: 'scheduled',
+      token: 'tok_8854h'
+    },
+    {
+      id: 'apt-109',
+      patientName: 'Κατερίνα Λάμπρου',
+      patientPhone: '+30 698 442 6710',
+      serviceName: 'Ενδοδοντική Θεραπεία',
+      dateISO: d21,
+      time: '19:00',
+      timeWindow: 'afternoon',
+      value: 140,
+      status: 'scheduled',
+      token: 'tok_9965i'
+    }
+  ];
+};
 
 const INITIAL_WAITLIST = [
   {
@@ -148,7 +260,7 @@ const INITIAL_WAITLIST = [
     patientName: 'Ελένη Παπαγεωργίου',
     patientPhone: '+30 694 881 2231',
     serviceName: 'Καθαρισμός & Φθορίωση',
-    existingAppointment: 'Παρ 18 Δεκ, 18:00',
+    existingAppointment: 'Σε 2 εβδομάδες, 18:00',
     desiredTimeText: 'Πρωί 09:30–12:00 (νωρίτερα)',
     preferredWindow: 'morning',
     preferredDays: ['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ'],
@@ -172,7 +284,7 @@ const INITIAL_WAITLIST = [
     patientName: 'Κατερίνα Λάμπρου',
     patientPhone: '+30 698 442 6710',
     serviceName: 'Ενδοδοντική Θεραπεία',
-    existingAppointment: 'Τετ 23 Δεκ, 19:00',
+    existingAppointment: 'Σε 3 εβδομάδες, 19:00',
     desiredTimeText: 'Απόγευμα 16:30–20:00',
     preferredWindow: 'afternoon',
     preferredDays: ['Δευ', 'Τετ', 'Παρ'],
@@ -189,11 +301,21 @@ const MONTHLY_ROI_DATA = [
 ];
 
 export default function App() {
+  const today = useMemo(() => new Date(), []);
+  const todayISO = useMemo(() => formatISODate(today), [today]);
+  const tomorrowISO = useMemo(() => formatISODate(addDays(today, 1)), [today]);
+
   // Clinic & Specialty State
   const [specialtyKey, setSpecialtyKey] = useState('dental');
   const specialty = SPECIALTY_PRESETS[specialtyKey];
   const [clinicName, setClinicName] = useState(SPECIALTY_PRESETS.dental.clinicName);
   const [doctorName, setDoctorName] = useState(SPECIALTY_PRESETS.dental.doctorName);
+
+  // Calendar Month & Selected Date State
+  const [calYear, setCalYear] = useState(today.getFullYear());
+  const [calMonth, setCalMonth] = useState(today.getMonth());
+  const [selectedDateISO, setSelectedDateISO] = useState(tomorrowISO);
+  const [scheduleFilterMode, setScheduleFilterMode] = useState('day'); // 'day' | 'all'
 
   // Real Browser / Mobile Push Notification Permission State
   const [notifPermission, setNotifPermission] = useState('default');
@@ -269,9 +391,9 @@ export default function App() {
   };
 
   // Core Data State
-  const [appointments, setAppointments] = useState(INITIAL_APPOINTMENTS);
+  const [appointments, setAppointments] = useState(() => buildInitialAppointments(today));
   const [waitlist, setWaitlist] = useState(INITIAL_WAITLIST);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState('schedule'); // Start or switch easily
   const [recoveredExtra, setRecoveredExtra] = useState(0);
   const [activityFeed, setActivityFeed] = useState([
     {
@@ -312,13 +434,73 @@ export default function App() {
 
   const [newAptName, setNewAptName] = useState('');
   const [newAptPhone, setNewAptPhone] = useState('');
+  const [newAptDateISO, setNewAptDateISO] = useState(tomorrowISO);
   const [newAptTime, setNewAptTime] = useState('11:30');
   const [newAptService, setNewAptService] = useState(SPECIALTY_PRESETS.dental.services[0].name);
+
+  // Sync new appointment date picker when user clicks a calendar day
+  const handleSelectCalendarDay = (isoDate) => {
+    setSelectedDateISO(isoDate);
+    setNewAptDateISO(isoDate);
+    setScheduleFilterMode('day');
+  };
+
+  const handlePrevMonth = () => {
+    if (calMonth === 0) {
+      setCalMonth(11);
+      setCalYear((y) => y - 1);
+    } else {
+      setCalMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (calMonth === 11) {
+      setCalMonth(0);
+      setCalYear((y) => y + 1);
+    } else {
+      setCalMonth((m) => m + 1);
+    }
+  };
+
+  // Build Calendar Grid for (calYear, calMonth)
+  const calendarCells = useMemo(() => {
+    const firstDayOfMonth = new Date(calYear, calMonth, 1);
+    const startWeekday = (firstDayOfMonth.getDay() + 6) % 7; // Monday = 0
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+
+    const cells = [];
+    for (let i = 0; i < startWeekday; i++) {
+      cells.push(null);
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateObj = new Date(calYear, calMonth, day);
+      const iso = formatISODate(dateObj);
+      const dayApts = appointments.filter((a) => a.dateISO === iso);
+      cells.push({
+        day,
+        iso,
+        appointments: dayApts
+      });
+    }
+    return cells;
+  }, [calYear, calMonth, appointments]);
 
   const activeApt = useMemo(
     () => appointments.find((a) => a.id === selectedAptId) || appointments[0],
     [appointments, selectedAptId]
   );
+
+  // Filtered appointments for the Schedule view
+  const displayedAppointments = useMemo(() => {
+    const list =
+      scheduleFilterMode === 'day'
+        ? appointments.filter((a) => a.dateISO === selectedDateISO)
+        : [...appointments];
+    return list.sort((a, b) =>
+      `${a.dateISO} ${a.time}`.localeCompare(`${b.dateISO} ${b.time}`)
+    );
+  }, [appointments, scheduleFilterMode, selectedDateISO]);
 
   // Handle Specialty Change
   const handleSpecialtyChange = (key) => {
@@ -344,7 +526,8 @@ export default function App() {
     );
     const apt = appointments.find((a) => a.id === aptId);
     if (apt) {
-      pushActivity(`✅ Επιβεβαίωση: ${apt.patientName} (${apt.date} ${apt.time})`, 'success');
+      const dateLabel = formatGreekFullDate(apt.dateISO, todayISO, tomorrowISO);
+      pushActivity(`✅ Επιβεβαίωση: ${apt.patientName} (${dateLabel} ${apt.time})`, 'success');
       triggerRealNotification(
         `✅ Επιβεβαίωση Ραντεβού (${apt.time})`,
         `Ο/Η ${apt.patientName} επιβεβαίωσε την προσέλευσή του/της.`
@@ -372,10 +555,12 @@ export default function App() {
       )
       .sort((a, b) => b.priority - a.priority);
 
+    const dateLabel = formatGreekFullDate(apt.dateISO, todayISO, tomorrowISO);
+
     const newSlot = {
       id: `slot-${Date.now()}`,
       originalAptId: apt.id,
-      date: apt.date,
+      dateLabel,
       time: apt.time,
       serviceName: apt.serviceName,
       value: apt.value,
@@ -390,13 +575,13 @@ export default function App() {
     }
 
     pushActivity(
-      `❌ Ακύρωση από ${apt.patientName} (${apt.date} ${apt.time}). Εστάλη SMS σε ${matchingWaitlist.length} ασθενείς αναμονής!`,
+      `❌ Ακύρωση από ${apt.patientName} (${dateLabel} ${apt.time}). Εστάλη SMS σε ${matchingWaitlist.length} ασθενείς αναμονής!`,
       'warning'
     );
 
     triggerRealNotification(
       `⚡ Έκτακτη Διαθεσιμότητα — ${clinicName}`,
-      `Μόλις άδειασε θέση για ${apt.date} στις ${apt.time} (${apt.serviceName}). Πατήστε για άμεση κράτηση!`,
+      `Μόλις άδειασε θέση για ${dateLabel} στις ${apt.time} (${apt.serviceName}). Πατήστε για άμεση κράτηση!`,
       'waitlist_sms'
     );
   };
@@ -420,12 +605,13 @@ export default function App() {
 
   const handleEnrollCancellingPatient = () => {
     if (!activeApt) return;
+    const dateLabel = formatGreekFullDate(activeApt.dateISO, todayISO, tomorrowISO);
     const newEntry = {
       id: `w-${Date.now()}`,
       patientName: activeApt.patientName,
       patientPhone: activeApt.patientPhone,
       serviceName: activeApt.serviceName,
-      existingAppointment: `Ακυρωμένο (${activeApt.date}, ${activeApt.time})`,
+      existingAppointment: `Ακυρωμένο (${dateLabel}, ${activeApt.time})`,
       desiredTimeText: getWindowLabel(optInWindow),
       preferredWindow: optInWindow,
       preferredDays: optInDays,
@@ -474,13 +660,13 @@ export default function App() {
     setPhoneScreen('waitlist_claimed');
 
     pushActivity(
-      `⚡ ΚΑΛΥΦΘΗΚΕ ΚΕΝΟ: Ο/Η ${candidate.patientName} έκλεισε το slot ${openSlot.date} ${openSlot.time} (+${openSlot.value}€)!`,
+      `⚡ ΚΑΛΥΦΘΗΚΕ ΚΕΝΟ: Ο/Η ${candidate.patientName} έκλεισε το slot ${openSlot.dateLabel} ${openSlot.time} (+${openSlot.value}€)!`,
       'success'
     );
 
     triggerRealNotification(
       `🎉 Η θέση καλύφθηκε! (+${openSlot.value}€)`,
-      `Ο/Η ${candidate.patientName} έκλεισε το ραντεβού ${openSlot.date} στις ${openSlot.time}.`
+      `Ο/Η ${candidate.patientName} έκλεισε το ραντεβού ${openSlot.dateLabel} στις ${openSlot.time}.`
     );
   };
 
@@ -493,10 +679,11 @@ export default function App() {
     setPhoneScreen('sms_reminder');
     const apt = appointments.find((a) => a.id === aptId);
     if (apt) {
+      const dateLabel = formatGreekFullDate(apt.dateISO, todayISO, tomorrowISO);
       pushActivity(`📲 Εστάλη SMS υπενθύμισης στον/στην ${apt.patientName}`, 'info');
       triggerRealNotification(
         `📲 ${clinicName} — Υπενθύμιση Ραντεβού`,
-        `Καλησπέρα ${apt.patientName}, υπενθύμιση για ${apt.date} στις ${apt.time} (${apt.serviceName}). Πατήστε για επιβεβαίωση ή ακύρωση.`,
+        `Καλησπέρα ${apt.patientName}, υπενθύμιση για ${dateLabel} στις ${apt.time} (${apt.serviceName}). Πατήστε για επιβεβαίωση ή ακύρωση.`,
         'patient_landing'
       );
     }
@@ -532,12 +719,13 @@ export default function App() {
     if (!newAptName.trim()) return;
     const srv = specialty.services.find((s) => s.name === newAptService) || specialty.services[0];
     const hour = parseInt(newAptTime.split(':')[0], 10);
+    const targetDate = newAptDateISO || selectedDateISO;
     const apt = {
       id: `apt-${Date.now()}`,
       patientName: newAptName,
       patientPhone: newAptPhone || '+30 694 000 0000',
       serviceName: srv.name,
-      date: 'Αύριο',
+      dateISO: targetDate,
       time: newAptTime,
       timeWindow: hour < 15 ? 'morning' : 'afternoon',
       value: srv.value,
@@ -545,9 +733,12 @@ export default function App() {
       token: `tok_${Math.floor(1000 + Math.random() * 9000)}`
     };
     setAppointments((prev) => [...prev, apt]);
+    setSelectedDateISO(targetDate);
+    setScheduleFilterMode('day');
     setNewAptName('');
     setNewAptPhone('');
-    pushActivity(`📅 Νέο ραντεβού: ${apt.patientName} (${apt.time})`, 'info');
+    const dateLabel = formatGreekFullDate(targetDate, todayISO, tomorrowISO);
+    pushActivity(`📅 Νέο ραντεβού: ${apt.patientName} (${dateLabel}, ${apt.time})`, 'info');
   };
 
   // Computed KPIs
@@ -602,6 +793,10 @@ export default function App() {
 
   const selectedCandidate =
     waitlist.find((w) => w.id === selectedWaitlistCandidateId) || waitlist[0];
+
+  const activeAptDateLabel = activeApt
+    ? formatGreekFullDate(activeApt.dateISO, todayISO, tomorrowISO)
+    : '';
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
@@ -681,9 +876,9 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
             <div className="flex flex-wrap gap-1">
               {[
-                { id: 'overview', label: 'Επισκόπηση & ROI', icon: TrendingUp },
-                { id: 'schedule', label: `Ραντεβού (${appointments.length})`, icon: Calendar },
+                { id: 'schedule', label: `Ημερολόγιο & Ραντεβού (${appointments.length})`, icon: Calendar },
                 { id: 'waitlist', label: `Λίστα Αναμονής (${activeWaitlistCount})`, icon: Users },
+                { id: 'overview', label: 'Επισκόπηση & ROI', icon: TrendingUp },
                 { id: 'settings', label: 'Ρυθμίσεις', icon: Sliders }
               ].map((tab) => {
                 const Icon = tab.icon;
@@ -758,162 +953,227 @@ export default function App() {
             </div>
           </div>
 
-          {/* TAB 1: OVERVIEW & ROI */}
-          {activeTab === 'overview' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h3 className="font-bold text-slate-900">Ανακτημένα Έσοδα ανά Μήνα (€)</h3>
-                    <p className="text-xs text-slate-500">
-                      Έσοδα από ακυρώσεις που καλύφθηκαν αυτόματα μέσω MedSlot
-                    </p>
+          {/* TAB: FULL INTERACTIVE MONTHLY CALENDAR & SCHEDULE */}
+          {activeTab === 'schedule' && (
+            <div className="space-y-5">
+              {/* MONTHLY CALENDAR WIDGET */}
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center">
+                      <CalendarDays className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-base">
+                        {GREEK_MONTHS[calMonth]} {calYear}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Επιλέξτε ημέρα για να δείτε ή να προσθέσετε ραντεβού επόμενων εβδομάδων & μήνα
+                      </p>
+                    </div>
                   </div>
-                  <span className="text-xs font-semibold bg-teal-50 text-teal-700 px-2.5 py-1 rounded-md border border-teal-200">
-                    ROI: 18.5x
-                  </span>
-                </div>
-                <div className="h-56 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                      <XAxis dataKey="month" axisLine={false} tickLine={false} fontSize={12} />
-                      <YAxis axisLine={false} tickLine={false} fontSize={12} unit="€" />
-                      <Tooltip
-                        formatter={(val) => [`${val} €`, 'Ανακτημένα Έσοδα']}
-                        contentStyle={{
-                          borderRadius: '10px',
-                          border: '1px solid #e2e8f0',
-                          fontSize: '12px'
-                        }}
-                      />
-                      <Bar dataKey="recovered" fill="#0d9488" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
 
-              <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col">
-                <h3 className="font-bold text-slate-900 mb-1">Ζωντανή Ροή Αυτοματισμών</h3>
-                <p className="text-xs text-slate-500 mb-4">
-                  Καταγραφή ενεργειών σε πραγματικό χρόνο
-                </p>
-                <div className="space-y-3 overflow-y-auto max-h-56 pr-1">
-                  {activityFeed.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-start gap-2.5 text-xs p-2.5 rounded-lg bg-slate-50 border border-slate-100"
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => {
+                        setCalYear(today.getFullYear());
+                        setCalMonth(today.getMonth());
+                        handleSelectCalendarDay(tomorrowISO);
+                      }}
+                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                     >
-                      <span className="font-mono text-slate-400 shrink-0">{item.time}</span>
-                      <span
-                        className={
-                          item.type === 'success'
-                            ? 'text-emerald-800 font-medium'
-                            : item.type === 'warning'
-                            ? 'text-amber-800 font-medium'
-                            : 'text-slate-700'
-                        }
-                      >
-                        {item.text}
-                      </span>
+                      Αύριο
+                    </button>
+                    <button
+                      onClick={handlePrevMonth}
+                      className="p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      title="Προηγούμενος μήνας"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={handleNextMonth}
+                      className="p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      title="Επόμενος μήνας"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Weekday Headers */}
+                <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold uppercase text-slate-400 mb-1.5">
+                  {GREEK_WEEKDAYS_SHORT.map((d) => (
+                    <div key={d} className="py-1">
+                      {d}
                     </div>
                   ))}
                 </div>
+
+                {/* Calendar Days Grid */}
+                <div className="grid grid-cols-7 gap-1.5">
+                  {calendarCells.map((cell, idx) => {
+                    if (!cell) {
+                      return <div key={`empty-${idx}`} className="h-16 rounded-xl bg-slate-50/50" />;
+                    }
+                    const isSelected =
+                      scheduleFilterMode === 'day' && cell.iso === selectedDateISO;
+                    const isToday = cell.iso === todayISO;
+                    const isTomorrow = cell.iso === tomorrowISO;
+                    const count = cell.appointments.length;
+
+                    return (
+                      <button
+                        key={cell.iso}
+                        type="button"
+                        onClick={() => handleSelectCalendarDay(cell.iso)}
+                        className={`h-16 p-1.5 rounded-xl border text-left flex flex-col justify-between transition ${
+                          isSelected
+                            ? 'bg-slate-900 text-white border-slate-900 shadow-md ring-2 ring-teal-500/40'
+                            : count > 0
+                            ? 'bg-teal-50/40 border-teal-200/80 hover:border-teal-400 text-slate-900'
+                            : 'bg-white border-slate-200/80 hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span
+                            className={`text-xs font-bold ${
+                              isSelected
+                                ? 'text-white'
+                                : isToday
+                                ? 'text-teal-700 underline'
+                                : ''
+                            }`}
+                          >
+                            {cell.day}
+                          </span>
+                          {isTomorrow && (
+                            <span
+                              className={`text-[9px] px-1 rounded font-bold ${
+                                isSelected
+                                  ? 'bg-teal-500 text-slate-950'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              Αύριο
+                            </span>
+                          )}
+                        </div>
+
+                        {count > 0 ? (
+                          <div className="space-y-0.5">
+                            <div
+                              className={`text-[10px] font-bold truncate ${
+                                isSelected ? 'text-teal-300' : 'text-teal-800'
+                              }`}
+                            >
+                              {count} {count === 1 ? 'ραντεβού' : 'ραντ.'}
+                            </div>
+                            <div className="flex items-center gap-0.5">
+                              {cell.appointments.slice(0, 4).map((a) => (
+                                <span
+                                  key={a.id}
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    a.status === 'confirmed' || a.status === 'filled_from_waitlist'
+                                      ? 'bg-emerald-500'
+                                      : a.status === 'cancelled'
+                                      ? 'bg-rose-500'
+                                      : 'bg-amber-400'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <span
+                            className={`text-[10px] ${
+                              isSelected ? 'text-slate-400' : 'text-slate-300'
+                            }`}
+                          >
+                            —
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="lg:col-span-12 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="flex items-center justify-between mb-4">
+              {/* SELECTED DAY / ALL UPCOMING APPOINTMENTS TABLE */}
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div>
-                    <h3 className="font-bold text-slate-900">Πρόγραμμα Επόμενης Ημέρας</h3>
-                    <p className="text-xs text-slate-500">
-                      Κανονική ώρα άφιξης ασθενών και κατάσταση επιβεβαίωσης
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-slate-900">
+                        {scheduleFilterMode === 'day'
+                          ? `Πρόγραμμα: ${formatGreekFullDate(selectedDateISO, todayISO, tomorrowISO)} (${selectedDateISO})`
+                          : 'Όλα τα Επερχόμενα Ραντεβού Μήνα'}
+                      </h3>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                        {displayedAppointments.length}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Κανονική ώρα άφιξης ασθενών • Πατήστε «Αποστολή SMS» για δοκιμή ειδοποίησης
                     </p>
                   </div>
-                  <button
-                    onClick={() => setActiveTab('schedule')}
-                    className="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1"
-                  >
-                    Όλα τα ραντεβού <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-400">
-                        <th className="py-2.5 px-3">Κανονική Ώρα Άφιξης</th>
-                        <th className="py-2.5 px-3">Ασθενής</th>
-                        <th className="py-2.5 px-3">Θεραπεία / Υπηρεσία</th>
-                        <th className="py-2.5 px-3">Αξία</th>
-                        <th className="py-2.5 px-3">Κατάσταση</th>
-                        <th className="py-2.5 px-3 text-right">Ενέργεια</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-sm">
-                      {appointments.map((apt) => (
-                        <tr key={apt.id} className="hover:bg-slate-50/80">
-                          <td className="py-3 px-3">
-                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                              <Clock className="w-3.5 h-3.5 text-teal-600" />
-                              {apt.date}, {apt.time}
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                              {apt.timeWindow === 'morning' ? 'Πρωινό ωράριο' : 'Απογευματινό ωράριο'}
-                            </div>
-                          </td>
-                          <td className="py-3 px-3">
-                            <div className="font-medium text-slate-900">{apt.patientName}</div>
-                            <div className="text-xs text-slate-400">{apt.patientPhone}</div>
-                            {apt.previousSlotInfo && (
-                              <div className="text-[11px] text-indigo-600 font-medium mt-0.5">
-                                ↳ Μεταφέρθηκε από: {apt.previousSlotInfo}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-slate-600">{apt.serviceName}</td>
-                          <td className="py-3 px-3 font-medium text-slate-700">{apt.value} €</td>
-                          <td className="py-3 px-3">{getStatusBadge(apt.status)}</td>
-                          <td className="py-3 px-3 text-right">
-                            <button
-                              onClick={() => handleSendReminder(apt.id)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition"
-                            >
-                              <Smartphone className="w-3.5 h-3.5 text-teal-400" />
-                              Δοκιμή SMS
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
 
-          {/* TAB 2: FULL SCHEDULE */}
-          {activeTab === 'schedule' && (
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                <div>
-                  <h3 className="font-bold text-slate-900">Διαχείριση Ραντεβού</h3>
-                  <p className="text-xs text-slate-500">
-                    Κανονική ώρα προσέλευσης ανά ασθενή • Συγχρονισμός με Google Calendar
-                  </p>
+                  {/* Filter Toggle: Selected Day vs All Month */}
+                  <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold self-start">
+                    <button
+                      onClick={() => setScheduleFilterMode('day')}
+                      className={`px-2.5 py-1 rounded-md transition ${
+                        scheduleFilterMode === 'day'
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Επιλεγμένη Μέρα
+                    </button>
+                    <button
+                      onClick={() => setScheduleFilterMode('all')}
+                      className={`px-2.5 py-1 rounded-md transition flex items-center gap-1 ${
+                        scheduleFilterMode === 'all'
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <ListFilter className="w-3.5 h-3.5" /> Όλος ο Μήνας
+                    </button>
+                  </div>
                 </div>
 
-                <form onSubmit={handleAddAppointment} className="flex flex-wrap items-center gap-2">
+                {/* Add Appointment Form (Supports any future date!) */}
+                <form
+                  onSubmit={handleAddAppointment}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200"
+                >
                   <input
                     type="text"
-                    placeholder="Ονοματεπώνυμο..."
+                    placeholder="Ονοματεπώνυμο ασθενή *"
                     value={newAptName}
                     onChange={(e) => setNewAptName(e.target.value)}
-                    className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                    className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Τηλέφωνο (+30 69...)"
+                    value={newAptPhone}
+                    onChange={(e) => setNewAptPhone(e.target.value)}
+                    className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  />
+                  <input
+                    type="date"
+                    value={newAptDateISO}
+                    onChange={(e) => setNewAptDateISO(e.target.value)}
+                    className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                   />
                   <input
                     type="time"
                     value={newAptTime}
                     onChange={(e) => setNewAptTime(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                    className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                   />
                   <select
                     value={newAptService}
@@ -928,65 +1188,82 @@ export default function App() {
                   </select>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700"
+                    className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Προσθήκη
+                    <Plus className="w-3.5 h-3.5" /> Νέο Ραντεβού
                   </button>
                 </form>
-              </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-400">
-                      <th className="py-2.5 px-3">Κανονική Ώρα Άφιξης</th>
-                      <th className="py-2.5 px-3">Ασθενής</th>
-                      <th className="py-2.5 px-3">Υπηρεσία</th>
-                      <th className="py-2.5 px-3">Αξία</th>
-                      <th className="py-2.5 px-3">Κατάσταση</th>
-                      <th className="py-2.5 px-3 text-right">Αποστολή Ειδοποίησης</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {appointments.map((apt) => (
-                      <tr key={apt.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-3">
-                          <div className="font-bold text-slate-900">
-                            {apt.date}, {apt.time}
-                          </div>
-                          <div className="text-[11px] text-slate-400">
-                            {apt.timeWindow === 'morning' ? 'Πρωινό ωράριο' : 'Απογευματινό ωράριο'}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3">
-                          <div className="font-medium">{apt.patientName}</div>
-                          <div className="text-xs text-slate-400">{apt.patientPhone}</div>
-                          {apt.previousSlotInfo && (
-                            <div className="text-[11px] text-indigo-600 font-medium mt-0.5">
-                              ↳ Μεταφέρθηκε από: {apt.previousSlotInfo}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-slate-600">{apt.serviceName}</td>
-                        <td className="py-3 px-3 font-semibold">{apt.value} €</td>
-                        <td className="py-3 px-3">{getStatusBadge(apt.status)}</td>
-                        <td className="py-3 px-3 text-right">
-                          <button
-                            onClick={() => handleSendReminder(apt.id)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800"
-                          >
-                            <Send className="w-3 h-3 text-teal-400" /> Αποστολή SMS
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {displayedAppointments.length === 0 ? (
+                  <div className="text-center py-8 bg-slate-50/70 rounded-xl border border-dashed border-slate-200 space-y-1">
+                    <div className="text-sm font-semibold text-slate-700">
+                      Δεν υπάρχουν καταχωρημένα ραντεβού για αυτή τη μέρα
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      Χρησιμοποιήστε τη φόρμα από πάνω για να προσθέσετε ραντεβού σε αυτή την
+                      ημερομηνία ή πατήστε «Όλος ο Μήνας».
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-400">
+                          <th className="py-2.5 px-3">Ημερομηνία & Κανονική Ώρα</th>
+                          <th className="py-2.5 px-3">Ασθενής</th>
+                          <th className="py-2.5 px-3">Υπηρεσία</th>
+                          <th className="py-2.5 px-3">Αξία</th>
+                          <th className="py-2.5 px-3">Κατάσταση</th>
+                          <th className="py-2.5 px-3 text-right">Αποστολή Ειδοποίησης</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-sm">
+                        {displayedAppointments.map((apt) => {
+                          const dLabel = formatGreekFullDate(apt.dateISO, todayISO, tomorrowISO);
+                          return (
+                            <tr key={apt.id} className="hover:bg-slate-50">
+                              <td className="py-3 px-3">
+                                <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                                  <Clock className="w-3.5 h-3.5 text-teal-600" />
+                                  {dLabel}, {apt.time}
+                                </div>
+                                <div className="text-[11px] text-slate-400">
+                                  {apt.dateISO} •{' '}
+                                  {apt.timeWindow === 'morning' ? 'Πρωί' : 'Απόγευμα'}
+                                </div>
+                              </td>
+                              <td className="py-3 px-3">
+                                <div className="font-medium text-slate-900">{apt.patientName}</div>
+                                <div className="text-xs text-slate-400">{apt.patientPhone}</div>
+                                {apt.previousSlotInfo && (
+                                  <div className="text-[11px] text-indigo-600 font-medium mt-0.5">
+                                    ↳ Μεταφέρθηκε από: {apt.previousSlotInfo}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-slate-600">{apt.serviceName}</td>
+                              <td className="py-3 px-3 font-semibold">{apt.value} €</td>
+                              <td className="py-3 px-3">{getStatusBadge(apt.status)}</td>
+                              <td className="py-3 px-3 text-right">
+                                <button
+                                  onClick={() => handleSendReminder(apt.id)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800"
+                                >
+                                  <Send className="w-3 h-3 text-teal-400" /> Αποστολή SMS
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
-          {/* TAB 3: SMART WAITLIST */}
+          {/* TAB: SMART WAITLIST */}
           {activeTab === 'waitlist' && (
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-5">
               <div>
@@ -996,7 +1273,6 @@ export default function App() {
                 </p>
               </div>
 
-              {/* Add Waitlist Patient Form */}
               <form
                 onSubmit={handleAddWaitlist}
                 className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200"
@@ -1030,7 +1306,7 @@ export default function App() {
                 </select>
                 <input
                   type="text"
-                  placeholder="Κλεισμένο για αργότερα (π.χ. Παρ 18 Δεκ, 18:00)"
+                  placeholder="Κλεισμένο για αργότερα (π.χ. Σε 2 εβδ., 18:00)"
                   value={newWaitExistingApt}
                   onChange={(e) => setNewWaitExistingApt(e.target.value)}
                   className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
@@ -1068,7 +1344,6 @@ export default function App() {
                 </button>
               </form>
 
-              {/* Waitlist Table */}
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -1144,7 +1419,72 @@ export default function App() {
             </div>
           )}
 
-          {/* TAB 4: SETTINGS */}
+          {/* TAB: OVERVIEW & ROI */}
+          {activeTab === 'overview' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-bold text-slate-900">Ανακτημένα Έσοδα ανά Μήνα (€)</h3>
+                    <p className="text-xs text-slate-500">
+                      Έσοδα από ακυρώσεις που καλύφθηκαν αυτόματα μέσω MedSlot
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold bg-teal-50 text-teal-700 px-2.5 py-1 rounded-md border border-teal-200">
+                    ROI: 18.5x
+                  </span>
+                </div>
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartData}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                      <XAxis dataKey="month" axisLine={false} tickLine={false} fontSize={12} />
+                      <YAxis axisLine={false} tickLine={false} fontSize={12} unit="€" />
+                      <Tooltip
+                        formatter={(val) => [`${val} €`, 'Ανακτημένα Έσοδα']}
+                        contentStyle={{
+                          borderRadius: '10px',
+                          border: '1px solid #e2e8f0',
+                          fontSize: '12px'
+                        }}
+                      />
+                      <Bar dataKey="recovered" fill="#0d9488" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col">
+                <h3 className="font-bold text-slate-900 mb-1">Ζωντανή Ροή Αυτοματισμών</h3>
+                <p className="text-xs text-slate-500 mb-4">
+                  Καταγραφή ενεργειών σε πραγματικό χρόνο
+                </p>
+                <div className="space-y-3 overflow-y-auto max-h-56 pr-1">
+                  {activityFeed.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-start gap-2.5 text-xs p-2.5 rounded-lg bg-slate-50 border border-slate-100"
+                    >
+                      <span className="font-mono text-slate-400 shrink-0">{item.time}</span>
+                      <span
+                        className={
+                          item.type === 'success'
+                            ? 'text-emerald-800 font-medium'
+                            : item.type === 'warning'
+                            ? 'text-amber-800 font-medium'
+                            : 'text-slate-700'
+                        }
+                      >
+                        {item.text}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: SETTINGS */}
           {activeTab === 'settings' && (
             <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
               <div>
@@ -1257,7 +1597,7 @@ export default function App() {
                       Καλησπέρα <strong>{activeApt.patientName}</strong>, σας υπενθυμίζουμε το
                       ραντεβού σας στο <strong>{clinicName}</strong> ({doctorName}) για{' '}
                       <strong>
-                        {activeApt.date} στις {activeApt.time}
+                        {activeAptDateLabel} στις {activeApt.time}
                       </strong>{' '}
                       ({activeApt.serviceName}).
                     </p>
@@ -1273,9 +1613,8 @@ export default function App() {
                   </div>
 
                   <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-[11px] text-blue-800">
-                    <strong>Tip:</strong> Πατήστε <strong>«Ενεργοποίηση Ειδοποιήσεων»</strong> πάνω
-                    δεξιά και μετά <strong>«Δοκιμή SMS»</strong> σε οποιοδήποτε ραντεβού για να
-                    σκάσει πραγματική ειδοποίηση στη συσκευή σας!
+                    <strong>Tip:</strong> Επιλέξτε οποιαδήποτε μέρα στο ημερολόγιο αριστερά και
+                    πατήστε <strong>«Αποστολή SMS»</strong> για να το δοκιμάσετε!
                   </div>
                 </div>
               )}
@@ -1299,7 +1638,7 @@ export default function App() {
                     </div>
                     <div className="text-sm font-bold text-slate-900">{activeApt.patientName}</div>
                     <div className="text-xs text-slate-600">
-                      📅 Κανονική ώρα: {activeApt.date} στις <strong>{activeApt.time}</strong>
+                      📅 Κανονική ώρα: {activeAptDateLabel} στις <strong>{activeApt.time}</strong>
                     </div>
                     <div className="text-xs text-slate-600">🩺 {activeApt.serviceName}</div>
                   </div>
@@ -1311,7 +1650,7 @@ export default function App() {
                         Το ραντεβού σας επιβεβαιώθηκε!
                       </div>
                       <p className="text-xs text-emerald-700">
-                        Σας περιμένουμε {activeApt.date} στις {activeApt.time}.
+                        Σας περιμένουμε {activeAptDateLabel} στις {activeApt.time}.
                       </p>
                     </div>
                   ) : activeApt.status === 'cancelled' ? (
@@ -1501,7 +1840,7 @@ export default function App() {
                         Γεια σας <strong>{selectedCandidate?.patientName}</strong>! Μόλις άδειασε
                         θέση στο <strong>{clinicName}</strong> για{' '}
                         <strong>
-                          {openSlot.date} στις {openSlot.time}
+                          {openSlot.dateLabel} στις {openSlot.time}
                         </strong>{' '}
                         ({openSlot.serviceName}).
                       </p>
@@ -1541,7 +1880,7 @@ export default function App() {
                     <p className="text-xs text-slate-600">
                       Ο/Η <strong>{openSlot.claimedBy}</strong> έκλεισε αυτόματα το ραντεβού{' '}
                       <strong>
-                        {openSlot.date} στις {openSlot.time}
+                        {openSlot.dateLabel} στις {openSlot.time}
                       </strong>
                       .
                     </p>
@@ -1551,7 +1890,7 @@ export default function App() {
                   </div>
                   <button
                     onClick={() => {
-                      setAppointments(INITIAL_APPOINTMENTS);
+                      setAppointments(buildInitialAppointments(today));
                       setWaitlist(INITIAL_WAITLIST);
                       setOpenSlot(null);
                       setCancelStep('ask');
