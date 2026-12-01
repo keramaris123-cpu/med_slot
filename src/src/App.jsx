@@ -19,7 +19,8 @@ import {
   Stethoscope,
   Sliders,
   Check,
-  CalendarDays
+  CalendarDays,
+  ArrowRightLeft
 } from 'lucide-react';
 import {
   BarChart,
@@ -147,33 +148,36 @@ const INITIAL_WAITLIST = [
     patientName: 'Ελένη Παπαγεωργίου',
     patientPhone: '+30 694 881 2231',
     serviceName: 'Καθαρισμός & Φθορίωση',
+    existingAppointment: 'Παρ 18 Δεκ, 18:00',
+    desiredTimeText: 'Πρωί 09:30–12:00 (νωρίτερα)',
     preferredWindow: 'morning',
     preferredDays: ['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ'],
     priority: 5,
-    status: 'active',
-    notes: 'Έχει πόνο / ζητάει άμεσο ραντεβού πρωί'
+    status: 'active'
   },
   {
     id: 'w-2',
     patientName: 'Γιάννης Σταματίου',
     patientPhone: '+30 697 110 9982',
     serviceName: 'Καθαρισμός & Φθορίωση',
+    existingAppointment: '',
+    desiredTimeText: '10:00–14:00 (οποιαδήποτε μέρα)',
     preferredWindow: 'anytime',
     preferredDays: ['Τρι', 'Πεμ'],
     priority: 4,
-    status: 'active',
-    notes: 'Μένει 5 λεπτά από το ιατρείο'
+    status: 'active'
   },
   {
     id: 'w-3',
     patientName: 'Κατερίνα Λάμπρου',
     patientPhone: '+30 698 442 6710',
     serviceName: 'Ενδοδοντική Θεραπεία',
+    existingAppointment: 'Τετ 23 Δεκ, 19:00',
+    desiredTimeText: 'Απόγευμα 16:30–20:00',
     preferredWindow: 'afternoon',
     preferredDays: ['Δευ', 'Τετ', 'Παρ'],
     priority: 5,
-    status: 'active',
-    notes: 'Επείγον μετά τις 16:30'
+    status: 'active'
   }
 ];
 
@@ -237,7 +241,6 @@ export default function App() {
   };
 
   const triggerRealNotification = async (title, body, targetScreen = null) => {
-    // Always show an in-app banner too so feedback is unmistakable
     showInAppToast(title, body);
 
     if (typeof window === 'undefined' || !('Notification' in window)) return;
@@ -302,6 +305,8 @@ export default function App() {
   const [newWaitName, setNewWaitName] = useState('');
   const [newWaitPhone, setNewWaitPhone] = useState('');
   const [newWaitService, setNewWaitService] = useState(SPECIALTY_PRESETS.dental.services[0].name);
+  const [newWaitExistingApt, setNewWaitExistingApt] = useState('');
+  const [newWaitDesiredTime, setNewWaitDesiredTime] = useState('');
   const [newWaitWindow, setNewWaitWindow] = useState('morning');
   const [newWaitPriority, setNewWaitPriority] = useState(4);
 
@@ -389,7 +394,6 @@ export default function App() {
       'warning'
     );
 
-    // Fire real system notification simulating the waitlist alert!
     triggerRealNotification(
       `⚡ Έκτακτη Διαθεσιμότητα — ${clinicName}`,
       `Μόλις άδειασε θέση για ${apt.date} στις ${apt.time} (${apt.serviceName}). Πατήστε για άμεση κράτηση!`,
@@ -408,6 +412,12 @@ export default function App() {
     );
   };
 
+  const getWindowLabel = (w) => {
+    if (w === 'morning') return 'Πρωί (09:00–14:30)';
+    if (w === 'afternoon') return 'Απόγευμα (15:00–21:00)';
+    return 'Οποιαδήποτε ώρα';
+  };
+
   const handleEnrollCancellingPatient = () => {
     if (!activeApt) return;
     const newEntry = {
@@ -415,11 +425,12 @@ export default function App() {
       patientName: activeApt.patientName,
       patientPhone: activeApt.patientPhone,
       serviceName: activeApt.serviceName,
+      existingAppointment: `Ακυρωμένο (${activeApt.date}, ${activeApt.time})`,
+      desiredTimeText: getWindowLabel(optInWindow),
       preferredWindow: optInWindow,
       preferredDays: optInDays,
       priority: 4,
-      status: 'active',
-      notes: `Εγγραφή μετά από ακύρωση (${optInDays.join(', ')})`
+      status: 'active'
     };
     setWaitlist((prev) => [newEntry, ...prev]);
     setCancelStep('enrolled');
@@ -448,6 +459,7 @@ export default function App() {
               ...a,
               patientName: candidate.patientName,
               patientPhone: candidate.patientPhone,
+              previousSlotInfo: candidate.existingAppointment || null,
               status: 'filled_from_waitlist'
             }
           : a
@@ -472,7 +484,7 @@ export default function App() {
     );
   };
 
-  // Manual Send Reminder (Triggers Real Push Notification!)
+  // Manual Send Reminder
   const handleSendReminder = (aptId) => {
     setAppointments((prev) =>
       prev.map((a) => (a.id === aptId ? { ...a, status: 'reminder_sent' } : a))
@@ -499,15 +511,18 @@ export default function App() {
       patientName: newWaitName,
       patientPhone: newWaitPhone,
       serviceName: newWaitService,
+      existingAppointment: newWaitExistingApt.trim(),
+      desiredTimeText: newWaitDesiredTime.trim() || getWindowLabel(newWaitWindow),
       preferredWindow: newWaitWindow,
       preferredDays: ['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ'],
       priority: Number(newWaitPriority),
-      status: 'active',
-      notes: 'Καταχώρηση από γραμματεία'
+      status: 'active'
     };
     setWaitlist((prev) => [entry, ...prev]);
     setNewWaitName('');
     setNewWaitPhone('');
+    setNewWaitExistingApt('');
+    setNewWaitDesiredTime('');
     pushActivity(`➕ Προστέθηκε στη λίστα αναμονής: ${entry.patientName}`, 'info');
   };
 
@@ -581,12 +596,6 @@ export default function App() {
     }
   };
 
-  const getWindowLabel = (w) => {
-    if (w === 'morning') return 'Πρωί (09:00–14:30)';
-    if (w === 'afternoon') return 'Απόγευμα (15:00–21:00)';
-    return 'Οποιαδήποτε ώρα';
-  };
-
   const chartData = MONTHLY_ROI_DATA.map((d, i) =>
     i === MONTHLY_ROI_DATA.length - 1 ? { ...d, recovered: d.recovered + recoveredExtra } : d
   );
@@ -630,7 +639,6 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* REAL PUSH NOTIFICATIONS BUTTON */}
             <button
               onClick={requestPushPermission}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
@@ -647,7 +655,6 @@ export default function App() {
               </span>
             </button>
 
-            {/* Multi-Specialty Switcher */}
             <div className="hidden md:flex items-center gap-2 bg-slate-800/90 px-3 py-1.5 rounded-lg border border-slate-700">
               <Stethoscope className="w-4 h-4 text-teal-400" />
               <select
@@ -819,7 +826,7 @@ export default function App() {
                   <div>
                     <h3 className="font-bold text-slate-900">Πρόγραμμα Επόμενης Ημέρας</h3>
                     <p className="text-xs text-slate-500">
-                      Πατήστε «Δοκιμή SMS» για να στείλετε πραγματική ειδοποίηση στη συσκευή σας
+                      Κανονική ώρα άφιξης ασθενών και κατάσταση επιβεβαίωσης
                     </p>
                   </div>
                   <button
@@ -833,7 +840,7 @@ export default function App() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-400">
-                        <th className="py-2.5 px-3">Ώρα</th>
+                        <th className="py-2.5 px-3">Κανονική Ώρα Άφιξης</th>
                         <th className="py-2.5 px-3">Ασθενής</th>
                         <th className="py-2.5 px-3">Θεραπεία / Υπηρεσία</th>
                         <th className="py-2.5 px-3">Αξία</th>
@@ -844,12 +851,23 @@ export default function App() {
                     <tbody className="divide-y divide-slate-100 text-sm">
                       {appointments.map((apt) => (
                         <tr key={apt.id} className="hover:bg-slate-50/80">
-                          <td className="py-3 px-3 font-semibold text-slate-800">
-                            {apt.date}, {apt.time}
+                          <td className="py-3 px-3">
+                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5 text-teal-600" />
+                              {apt.date}, {apt.time}
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              {apt.timeWindow === 'morning' ? 'Πρωινό ωράριο' : 'Απογευματινό ωράριο'}
+                            </div>
                           </td>
                           <td className="py-3 px-3">
                             <div className="font-medium text-slate-900">{apt.patientName}</div>
                             <div className="text-xs text-slate-400">{apt.patientPhone}</div>
+                            {apt.previousSlotInfo && (
+                              <div className="text-[11px] text-indigo-600 font-medium mt-0.5">
+                                ↳ Μεταφέρθηκε από: {apt.previousSlotInfo}
+                              </div>
+                            )}
                           </td>
                           <td className="py-3 px-3 text-slate-600">{apt.serviceName}</td>
                           <td className="py-3 px-3 font-medium text-slate-700">{apt.value} €</td>
@@ -879,7 +897,7 @@ export default function App() {
                 <div>
                   <h3 className="font-bold text-slate-900">Διαχείριση Ραντεβού</h3>
                   <p className="text-xs text-slate-500">
-                    Συγχρονισμένο με Google Calendar • Αυτόματες υπενθυμίσεις 24ωρου
+                    Κανονική ώρα προσέλευσης ανά ασθενή • Συγχρονισμός με Google Calendar
                   </p>
                 </div>
 
@@ -921,7 +939,7 @@ export default function App() {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-400">
-                      <th className="py-2.5 px-3">Ώρα</th>
+                      <th className="py-2.5 px-3">Κανονική Ώρα Άφιξης</th>
                       <th className="py-2.5 px-3">Ασθενής</th>
                       <th className="py-2.5 px-3">Υπηρεσία</th>
                       <th className="py-2.5 px-3">Αξία</th>
@@ -932,12 +950,22 @@ export default function App() {
                   <tbody className="divide-y divide-slate-100 text-sm">
                     {appointments.map((apt) => (
                       <tr key={apt.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-3 font-semibold">
-                          {apt.date}, {apt.time}
+                        <td className="py-3 px-3">
+                          <div className="font-bold text-slate-900">
+                            {apt.date}, {apt.time}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            {apt.timeWindow === 'morning' ? 'Πρωινό ωράριο' : 'Απογευματινό ωράριο'}
+                          </div>
                         </td>
                         <td className="py-3 px-3">
                           <div className="font-medium">{apt.patientName}</div>
                           <div className="text-xs text-slate-400">{apt.patientPhone}</div>
+                          {apt.previousSlotInfo && (
+                            <div className="text-[11px] text-indigo-600 font-medium mt-0.5">
+                              ↳ Μεταφέρθηκε από: {apt.previousSlotInfo}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-slate-600">{apt.serviceName}</td>
                         <td className="py-3 px-3 font-semibold">{apt.value} €</td>
@@ -964,17 +992,18 @@ export default function App() {
               <div>
                 <h3 className="font-bold text-slate-900">Έξυπνη Λίστα Αναμονής (Smart Waitlist)</h3>
                 <p className="text-xs text-slate-500">
-                  Γεμίζει αυτόματα όταν ένας ασθενής ακυρώνει και επιλέγει μέρες/ώρες για την τρέχουσα εβδομάδα
+                  Εμφανίζει αν ο ασθενής έχει ήδη κλεισμένο ραντεβού για αργότερα και σε ποια ώρα επιθυμεί να το μεταφέρει
                 </p>
               </div>
 
+              {/* Add Waitlist Patient Form */}
               <form
                 onSubmit={handleAddWaitlist}
-                className="grid grid-cols-1 sm:grid-cols-6 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200"
               >
                 <input
                   type="text"
-                  placeholder="Ονοματεπώνυμο ασθενή"
+                  placeholder="Ονοματεπώνυμο ασθενή *"
                   value={newWaitName}
                   onChange={(e) => setNewWaitName(e.target.value)}
                   className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
@@ -982,7 +1011,7 @@ export default function App() {
                 />
                 <input
                   type="text"
-                  placeholder="Τηλέφωνο (+30 69...)"
+                  placeholder="Τηλέφωνο (+30 69...) *"
                   value={newWaitPhone}
                   onChange={(e) => setNewWaitPhone(e.target.value)}
                   className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
@@ -999,14 +1028,28 @@ export default function App() {
                     </option>
                   ))}
                 </select>
+                <input
+                  type="text"
+                  placeholder="Κλεισμένο για αργότερα (π.χ. Παρ 18 Δεκ, 18:00)"
+                  value={newWaitExistingApt}
+                  onChange={(e) => setNewWaitExistingApt(e.target.value)}
+                  className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+                <input
+                  type="text"
+                  placeholder="Ώρα που θέλει αλλαγή (π.χ. Πρωί 10:00–12:00)"
+                  value={newWaitDesiredTime}
+                  onChange={(e) => setNewWaitDesiredTime(e.target.value)}
+                  className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                />
                 <select
                   value={newWaitWindow}
                   onChange={(e) => setNewWaitWindow(e.target.value)}
                   className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                 >
-                  <option value="morning">Πρωί (09:00–14:30)</option>
-                  <option value="afternoon">Απόγευμα (15:00–21:00)</option>
-                  <option value="anytime">Οποιαδήποτε ώρα</option>
+                  <option value="morning">Φίλτρο: Πρωί (09:00–14:30)</option>
+                  <option value="afternoon">Φίλτρο: Απόγευμα (15:00–21:00)</option>
+                  <option value="anytime">Φίλτρο: Οποιαδήποτε ώρα</option>
                 </select>
                 <select
                   value={newWaitPriority}
@@ -1021,18 +1064,19 @@ export default function App() {
                   type="submit"
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700"
                 >
-                  <Plus className="w-4 h-4" /> Προσθήκη
+                  <Plus className="w-4 h-4" /> Προσθήκη στην Αναμονή
                 </button>
               </form>
 
+              {/* Waitlist Table */}
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-400">
-                      <th className="py-2.5 px-3">Προτεραιότητα</th>
-                      <th className="py-2.5 px-3">Ασθενής</th>
-                      <th className="py-2.5 px-3">Υπηρεσία</th>
-                      <th className="py-2.5 px-3">Μέρες & Χρονικός Ορίζοντας</th>
+                      <th className="py-2.5 px-3">Προτ.</th>
+                      <th className="py-2.5 px-3">Ασθενής & Υπηρεσία</th>
+                      <th className="py-2.5 px-3">Κλεισμένο Ραντεβού (Αργότερα)</th>
+                      <th className="py-2.5 px-3">Επιθυμητή Ώρα / Μεταφορά</th>
                       <th className="py-2.5 px-3">Κατάσταση</th>
                     </tr>
                   </thead>
@@ -1049,10 +1093,28 @@ export default function App() {
                         <td className="py-3 px-3">
                           <div className="font-semibold text-slate-900">{w.patientName}</div>
                           <div className="text-xs text-slate-400">{w.patientPhone}</div>
+                          <div className="text-xs text-teal-700 font-medium mt-0.5">
+                            {w.serviceName}
+                          </div>
                         </td>
-                        <td className="py-3 px-3 text-slate-600">{w.serviceName}</td>
                         <td className="py-3 px-3">
-                          <div className="flex flex-wrap gap-1 mb-1">
+                          {w.existingAppointment ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                              <Calendar className="w-3.5 h-3.5 text-amber-600" />
+                              {w.existingAppointment}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400 italic">
+                              Χωρίς προγραμματισμένο (Νέο)
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-slate-800 text-xs flex items-center gap-1 mb-1">
+                            <ArrowRightLeft className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                            <span>{w.desiredTimeText || getWindowLabel(w.preferredWindow)}</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1">
                             {(w.preferredDays || ['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ']).map((d) => (
                               <span
                                 key={d}
@@ -1062,14 +1124,11 @@ export default function App() {
                               </span>
                             ))}
                           </div>
-                          <span className="text-xs text-slate-500">
-                            {getWindowLabel(w.preferredWindow)}
-                          </span>
                         </td>
                         <td className="py-3 px-3">
                           {w.status === 'booked' ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Έκλεισε Θέση
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Μεταφέρθηκε
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
@@ -1240,7 +1299,7 @@ export default function App() {
                     </div>
                     <div className="text-sm font-bold text-slate-900">{activeApt.patientName}</div>
                     <div className="text-xs text-slate-600">
-                      📅 {activeApt.date} στις <strong>{activeApt.time}</strong>
+                      📅 Κανονική ώρα: {activeApt.date} στις <strong>{activeApt.time}</strong>
                     </div>
                     <div className="text-xs text-slate-600">🩺 {activeApt.serviceName}</div>
                   </div>
@@ -1446,6 +1505,12 @@ export default function App() {
                         </strong>{' '}
                         ({openSlot.serviceName}).
                       </p>
+                      {selectedCandidate?.existingAppointment && (
+                        <p className="text-[11px] text-amber-900 bg-amber-100/80 px-2.5 py-1.5 rounded-lg">
+                          Το τρέχον ραντεβού σας ({selectedCandidate.existingAppointment}) θα
+                          μεταφερθεί αυτόματα.
+                        </p>
+                      )}
                       {openSlot.status === 'open' ? (
                         <button
                           onClick={() => handleClaimSlot(selectedCandidate.id)}
